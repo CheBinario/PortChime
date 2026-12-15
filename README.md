@@ -37,3 +37,23 @@ Monitor USB gratuito y local para Windows. Ayuda a investigar desconexiones repe
 Detecta entradas USB, registra conexiones y desconexiones, muestra actividad de los últimos 60 segundos, avisa al registrar tres desconexiones de una misma entrada en esa ventana y muestra códigos de problema informados por Windows si están disponibles. Permite exportar un informe anonimizado y comparar dos sesiones. Puede haber varias entradas por dispositivo físico, eventos breves perdidos y conexiones exclusivamente eléctricas invisibles para Windows. No confirma ni repara fallas de hardware. Las notificaciones pueden ser silenciadas por Windows.
 
 **Privacidad:** sin telemetría ni envíos automáticos. Los nombres e identificadores se procesan en memoria; los nombres pueden ocultarse. Los informes y notificaciones utilizan alias; revisá el informe antes de compartirlo. Solo se guardan seis opciones booleanas en el archivo indicado arriba. Al salir se pierde la sesión. Para compilar, seguí las instrucciones de Build from source; el script no ejecuta la aplicación automáticamente.
+
+## About the project 🇦🇷
+
+PortChime is an independent project created out of passion for technology and a desire to contribute something useful to the community.
+
+Free, open source, and available for anyone to study, modify or improve under the MIT License.
+
+Suggestions, contributions and bug reports are welcome. If you find this project useful, consider leaving a star ⭐.
+
+## Sobre el proyecto
+
+PortChime es un proyecto independiente creado por amor a la tecnología y con ganas de aportar algo útil a la comunidad.
+
+Gratuito, de código abierto y disponible para que cualquiera pueda estudiarlo, modificarlo o mejorarlo bajo la licencia MIT.
+
+Toda sugerencia, contribución o reporte de errores es bienvenido.
+
+Hecho en Argentina.
+
+— CheBinario
