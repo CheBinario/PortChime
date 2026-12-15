@@ -1,0 +1,9 @@
+*.exe
+*.pdb
+*.tmp
+*.wsb
+bin/
+obj/
+SandboxInput/
+preferences-v1.txt
+PortChime-report*.txt

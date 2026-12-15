@@ -1,0 +1,3 @@
+# Security
+
+Report vulnerabilities using the repository's private vulnerability reporting feature if enabled. If unavailable, open a GitHub issue with a brief description requesting a private channel; do not post sensitive technical details or personal data publicly. Never include USB instance IDs, serials, credentials, screenshots of personal desktops or private paths. The project has no telemetry or automatic update service. Verify release hashes and do not bypass antivirus or SmartScreen warnings. An unsigned build is not proof of malware or safety. No warranty or guarantee of complete detection is made.
