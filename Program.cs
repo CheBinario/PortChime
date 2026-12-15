@@ -13,7 +13,7 @@ using System.IO;
 [assembly: AssemblyTitle("PortChime")]
 [assembly: AssemblyCompany("CheBinario")]
 [assembly: AssemblyProduct("PortChime")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.0.1.0")]
 
 namespace PortChime
 {
@@ -30,7 +30,7 @@ namespace PortChime
 
     sealed class Preferences
     {
-        public bool AutoMonitor=true, Tray=true, Notify=true, Private=false, Sound=false, Spanish=true;
+        public bool AutoMonitor=true, Tray=true, Notify=true, Private=false, Sound=false, Spanish=false;
         static string Folder { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CheBinario", "PortChime"); } }
         static void CheckPath(string path) {
             for(string part=path; !String.IsNullOrEmpty(part); part=Path.GetDirectoryName(part)) {
@@ -230,13 +230,24 @@ namespace PortChime
                 if(stamp[slot]==sec) { a[i/5]+=arrivals[slot]; d[i/5]+=departures[slot]; }
             }
             for(int i=0;i<12;i++) peak=Math.Max(peak,Math.Max(a[i],d[i]));
-            int baseline=Height-23, h=Math.Max(1,baseline-26);
+            int footerHeight=TextRenderer.MeasureText(e.Graphics,"-60 s",Font).Height+6;
+            int headerHeight=TextRenderer.MeasureText(e.Graphics,"Ag",Font).Height+10;
+            int baseline=Height-footerHeight, h=baseline-headerHeight;
+            if(h<1) return;
             float spacing=(Width-28f)/12f, bar=Math.Max(1,spacing*.28f);
             var green=Color.FromArgb(94,234,212); var orange=Color.SandyBrown;
-            TextRenderer.DrawText(e.Graphics,Spanish ? "ACTIVIDAD | ÚLTIMOS 60 SEGUNDOS" : "ACTIVITY | LAST 60 SECONDS",Font,new Point(12,5),Color.Silver);
-            if(Width>560) {
-                TextRenderer.DrawText(e.Graphics,Spanish ? "Conexiones" : "Connections",Font,new Point(Width-235,5),green);
-                TextRenderer.DrawText(e.Graphics,Spanish ? "Desconexiones" : "Disconnections",Font,new Point(Width-120,5),orange);
+            string heading=Spanish ? "ACTIVIDAD | ÚLTIMOS 60 SEGUNDOS" : "ACTIVITY | LAST 60 SECONDS";
+            string connects=Spanish ? "Conexiones" : "Connections";
+            string disconnects=Spanish ? "Desconexiones" : "Disconnections";
+            Size headingSize=TextRenderer.MeasureText(e.Graphics,heading,Font);
+            Size connectSize=TextRenderer.MeasureText(e.Graphics,connects,Font);
+            Size disconnectSize=TextRenderer.MeasureText(e.Graphics,disconnects,Font);
+            int right=Width-12-disconnectSize.Width;
+            int left=right-12-connectSize.Width;
+            TextRenderer.DrawText(e.Graphics,heading,Font,new Rectangle(12,5,Math.Max(1,Width-24),Math.Max(1,headingSize.Height)),Color.Silver,TextFormatFlags.SingleLine|TextFormatFlags.EndEllipsis|TextFormatFlags.NoPrefix);
+            if(left>=12+headingSize.Width+12) {
+                TextRenderer.DrawText(e.Graphics,connects,Font,new Point(left,5),green);
+                TextRenderer.DrawText(e.Graphics,disconnects,Font,new Point(right,5),orange);
             }
             using(var grid=new Pen(Color.FromArgb(51,65,85)))
             using(var gb=new SolidBrush(green))
@@ -249,7 +260,9 @@ namespace PortChime
                 }
             }
             TextRenderer.DrawText(e.Graphics,"-60 s",Font,new Point(12,baseline+3),Color.Silver);
-            TextRenderer.DrawText(e.Graphics,Spanish ? "Ahora" : "Now",Font,new Point(Width-48,baseline+3),Color.Silver);
+            string nowLabel=Spanish ? "Ahora" : "Now";
+            int nowWidth=TextRenderer.MeasureText(e.Graphics,nowLabel,Font).Width;
+            TextRenderer.DrawText(e.Graphics,nowLabel,Font,new Point(Math.Max(12,Width-12-nowWidth),baseline+3),Color.Silver);
         }
     }
 
@@ -268,9 +281,9 @@ namespace PortChime
         Label subtitle, warning;
         Button deviceTab, historyTab;
         bool showHistory = true;
-        Button clear, language, testSound, report;
+        Button clear, report;
         bool stoppedLive;
-        Button settingsButton, compareButton;
+        Button settingsButton, compareButton, languageButton;
         readonly System.Diagnostics.Stopwatch sessionClock = new System.Diagnostics.Stopwatch();
         readonly Dictionary<string,DiagnosisRow> sessionStats = new Dictionary<string,DiagnosisRow>(StringComparer.OrdinalIgnoreCase);
         long sessionNumber; bool observedEntries;
@@ -286,8 +299,7 @@ namespace PortChime
         }
         Label modeHint;
         readonly ToolTip tips = new ToolTip();
-        CheckBox privacy, sound;
-        bool spanish = true;
+        bool spanish = false;
         Preferences preferences;
         bool preferencesWarning;
         NotifyIcon trayIcon;
@@ -353,7 +365,7 @@ namespace PortChime
             return value;
         }
         string DisplayName(RowData data) {
-            return privacy.Checked ? T("USB entry ","Entrada USB ")+data.Alias.ToString("000") : (data.Name ?? T("USB device (name unavailable)","Dispositivo USB (nombre no disponible)"))+" ["+data.Alias.ToString("000")+"]";
+            return preferences.Private ? T("USB entry ","Entrada USB ")+data.Alias.ToString("000") : (data.Name ?? T("USB device (name unavailable)","Dispositivo USB (nombre no disponible)"))+" ["+data.Alias.ToString("000")+"]";
         }
         string EventName(int kind) {
             return kind==0 ? T("Connected","Conectado") : kind==1 ? T("Disconnected","Desconectado") : T("Repeated disconnect","Desconexión repetida");
@@ -395,15 +407,34 @@ namespace PortChime
             devices.Columns[0].Text=T("Device","Dispositivo"); devices.Columns[1].Text=T("Status","Estado");
             history.Columns[0].Text=T("Time","Hora"); history.Columns[1].Text=T("Event","Evento"); history.Columns[2].Text=T("Device","Dispositivo");
             start.Text=T("Start monitor","Iniciar monitor"); stop.Text=T("Stop monitor","Detener monitor"); clear.Text=T("Clear history","Limpiar historial");
-            testSound.Text=T("Test sound","Probar sonido");
             report.Text=T("Diagnosis","Diagnóstico");
-            tips.SetToolTip(sound,T("Sound on each repeated disconnection; no sound for normal connections.","Sonido en cada desconexión repetida; no suena con conexiones normales."));
             tips.SetToolTip(start,T("Read USB entries from Windows; does not read files on the devices.","Lee las entradas USB de Windows; no lee archivos de los dispositivos."));
             tips.SetToolTip(clear,T("Clear events and counters without changing connected devices.","Borra eventos y contadores sin cambiar los dispositivos conectados."));
-            tips.SetToolTip(privacy,T("Hide real device names on screen; identifiers remain in memory.","Oculta nombres reales en pantalla; los identificadores permanecen en memoria."));
-            language.Text=spanish?"English":"Español"; privacy.Text=T("Hide USB names","Ocultar nombres USB"); sound.Text=T("Sound on instability","Sonido ante inestabilidad");
             settingsButton.Text=T("Settings","Configuración"); compareButton.Text=T("Compare sessions","Comparar sesiones"); UpdateModeButtons();
+            languageButton.Text=spanish ? "English" : "Español";
+            tips.SetToolTip(languageButton,T("Cambiar a español","Switch to English"));
             graph.Spanish=spanish; graph.Invalidate(); RefreshRows(); UpdateStatus(); UpdateStats(devices.Items.Count);
+        }
+        void ToggleLanguage() {
+            spanish=!spanish;
+            preferences.Spanish=spanish;
+            ApplyLanguage();
+            if(!preferences.Save()) MessageBox.Show(this,T("Language changed, but the preference could not be saved.","Se cambió el idioma, pero no se pudo guardar la preferencia."),"PortChime");
+        }
+        readonly List<Font> ownedFonts = new List<Font>();
+        Font OwnFont(int size,FontStyle style=FontStyle.Regular) {
+            var font=new Font("Segoe UI",size,style);
+            ownedFonts.Add(font);
+            return font;
+        }
+        protected override void Dispose(bool disposing) {
+            try { base.Dispose(disposing); }
+            finally {
+                if(disposing && ownedFonts!=null) {
+                    foreach(Font font in ownedFonts) font.Dispose();
+                    ownedFonts.Clear();
+                }
+            }
         }
         readonly ActivityGraph graph = new ActivityGraph();
         Control BuildMetrics()
@@ -418,7 +449,7 @@ namespace PortChime
                 card.RowStyles.Add(new RowStyle(SizeType.Percent,100));
                 metricNames[i]=new Label { Text=names[i], Dock=DockStyle.Fill, ForeColor=Color.Silver, AutoEllipsis=true };
                 card.Controls.Add(metricNames[i],0,0);
-                metrics[i]=new Label { Text="0", Dock=DockStyle.Fill, ForeColor=colors[i], Font=new Font("Segoe UI",24,FontStyle.Bold) };
+                metrics[i]=new Label { Text="0", Dock=DockStyle.Fill, ForeColor=colors[i], Font=OwnFont(24,FontStyle.Bold) };
                 card.Controls.Add(metrics[i],0,1);
                 grid.Controls.Add(card,i,0);
             }
@@ -532,7 +563,7 @@ namespace PortChime
         {
             preferences=Preferences.Load(out preferencesWarning);
             spanish=preferences.Spanish;
-            Text = "PortChime | v1.0.0";
+            Text = "PortChime | v1.0.1";
             Rectangle area = Screen.PrimaryScreen.WorkingArea;
             MinimumSize = new Size(Math.Min(760,area.Width),Math.Min(620,area.Height));
             Size = new Size(Math.Min(1120,area.Width-20),Math.Min(900,area.Height-12));
@@ -542,7 +573,7 @@ namespace PortChime
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = bg;
             ForeColor = Color.WhiteSmoke;
-            Font = new Font("Segoe UI",10);
+            Font = OwnFont(10);
 
             TableLayoutPanel layout = new TableLayoutPanel();
             layout.Dock = DockStyle.Fill;
@@ -603,17 +634,7 @@ namespace PortChime
             start = ButtonFor("Start USB monitor");
             stop = ButtonFor("Stop monitor");
             clear = ButtonFor("Clear history");
-            language=ButtonFor("English");
-            testSound=ButtonFor("Test sound");
-            testSound.Click += delegate {
-                try { System.Media.SystemSounds.Exclamation.Play(); }
-                catch { MessageBox.Show(T("Sound unavailable.","Sonido no disponible."),"PortChime"); }
-            };
             modeHint=new Label { Dock=DockStyle.Fill, ForeColor=accent, TextAlign=ContentAlignment.MiddleLeft, AutoEllipsis=true };
-            privacy=new CheckBox { AutoSize=true, Checked=preferences.Private, ForeColor=Color.WhiteSmoke, Margin=new Padding(8,8,8,0) };
-            sound=new CheckBox { AutoSize=true, Checked=preferences.Sound, ForeColor=Color.WhiteSmoke, Margin=new Padding(8,8,8,0) };
-            language.Click += delegate { spanish=!spanish; ApplyLanguage(); };
-            privacy.CheckedChanged += delegate { RefreshRows(); };
             warning=new Label { Dock=DockStyle.Fill, ForeColor=Color.Silver, AutoEllipsis=true, TextAlign=ContentAlignment.MiddleLeft };
             warning.Padding=new Padding(6,0,6,0);
             warning.BackColor=panel;
@@ -675,7 +696,9 @@ namespace PortChime
                 added = 0;
                 removed = 0;
 
+                if(monitoring && previous!=null && !scanFailed) hadScanGap=false;
                 ResetSessionStats();
+                UpdateStatus();
                 UpdateStats(devices.Items.Count);
             };
 
@@ -686,6 +709,9 @@ namespace PortChime
             layout.Controls.Add(tools,0,7);
             settingsButton=ButtonFor("Settings"); settingsButton.Click+=delegate { ShowSettings(); };
             settings.Controls.Add(settingsButton);
+            languageButton=ButtonFor("Español");
+            languageButton.Click+=delegate { ToggleLanguage(); };
+            settings.Controls.Add(languageButton);
             layout.Controls.Add(settings,0,8);
 
             status.Dock = DockStyle.Fill;
@@ -728,7 +754,7 @@ namespace PortChime
                 timer.Dispose();
                 if(trayIcon!=null) { trayIcon.Visible=false; trayIcon.Dispose(); }
                 if(trayMenu!=null) trayMenu.Dispose();
-                tips.Dispose(); language.Dispose(); privacy.Dispose(); sound.Dispose(); testSound.Dispose();
+                tips.Dispose();
             };
 
             stop.Enabled = false;
@@ -758,7 +784,7 @@ namespace PortChime
         {
             return new Label {
                 Text=text, AutoSize=true, ForeColor=color,
-                Font=new Font("Segoe UI",size,FontStyle.Bold)
+                Font=OwnFont(size,FontStyle.Bold)
             };
         }
 
@@ -805,7 +831,7 @@ namespace PortChime
             list.FullRowSelect = true;
             list.BackColor = panel;
             list.ForeColor = Color.WhiteSmoke;
-            list.Font=new Font("Segoe UI",11);
+            list.Font=OwnFont(11);
             list.OwnerDraw = true;
             list.DrawColumnHeader += delegate(object sender, DrawListViewColumnHeaderEventArgs e) {
                 using(var brush=new SolidBrush(Color.FromArgb(35,48,64))) e.Graphics.FillRectangle(brush,e.Bounds);
@@ -824,7 +850,7 @@ namespace PortChime
         {
             graph.AddEvent(arrival);
             bool unstable = !arrival && TrackDisconnect(key);
-            if(unstable && sound.Checked) {
+            if(unstable && preferences.Sound) {
                 try { System.Media.SystemSounds.Exclamation.Play(); } catch { }
             }
             var data=new RowData { Name=name, Alias=Alias(key), Kind=arrival?0:(unstable?2:1) };
@@ -864,7 +890,7 @@ namespace PortChime
             var ranked=new List<DiagnosisRow>(sessionStats.Values);
             ranked.Sort(delegate(DiagnosisRow a,DiagnosisRow b) { int cmp=b.Departures.CompareTo(a.Departures); return cmp!=0?cmp:a.Alias.CompareTo(b.Alias); });
             var body=new StringBuilder();
-            body.AppendLine("PortChime v1.0.0 | CheBinario");
+            body.AppendLine("PortChime v1.0.1 | CheBinario");
             body.AppendLine(T("USB DIAGNOSIS | ANONYMIZED SUMMARY","DIAGNÓSTICO USB | RESUMEN ANONIMIZADO"));
             body.AppendLine(T("Source: local observations (if any)","Origen: observaciones locales (si existen)"));
             body.AppendLine(T("Elapsed session seconds: ","Duración de sesión en segundos: ")+(long)sessionClock.Elapsed.TotalSeconds);
@@ -953,11 +979,10 @@ namespace PortChime
                     var auto=new CheckBox { Text=T("Automatic monitoring","Monitoreo automático"), Checked=preferences.AutoMonitor, AutoSize=true };
                     var tray=new CheckBox { Text=T("Minimize to system tray","Minimizar junto al reloj de Windows"), Checked=preferences.Tray, AutoSize=true };
                     var notify=new CheckBox { Text=T("Notify repeated disconnections","Notificar desconexiones repetidas"), Checked=preferences.Notify, AutoSize=true };
-                    var p=new CheckBox { Text=T("Hide USB names","Ocultar nombres USB"), Checked=privacy.Checked, AutoSize=true };
-                    var a=new CheckBox { Text=T("Sound on repeated disconnections","Sonido ante desconexiones repetidas"), Checked=sound.Checked, AutoSize=true };
-                    var lang=new CheckBox { Text="Español", Checked=spanish, AutoSize=true };
+                    var p=new CheckBox { Text=T("Hide USB names","Ocultar nombres USB"), Checked=preferences.Private, AutoSize=true };
+                    var a=new CheckBox { Text=T("Sound on repeated disconnections","Sonido ante desconexiones repetidas"), Checked=preferences.Sound, AutoSize=true };
                     var test=ButtonFor(T("Test sound","Probar sonido")); test.Click+=delegate { try { System.Media.SystemSounds.Exclamation.Play(); } catch {} };
-                    var reset=ButtonFor(T("Restore defaults","Restablecer valores")); reset.Click+=delegate { auto.Checked=true; tray.Checked=true; notify.Checked=true; p.Checked=false; a.Checked=false; lang.Checked=true; };
+                    var reset=ButtonFor(T("Restore settings defaults","Restablecer ajustes")); reset.Click+=delegate { auto.Checked=true; tray.Checked=true; notify.Checked=true; p.Checked=false; a.Checked=false; };
                     var help=new Label { AutoSize=true, MaximumSize=new Size(Math.Max(200,dialog.ClientSize.Width-55),0), Text=T("Changing automatic monitoring starts or stops the monitor on Save and sets the next launch behavior. It does not launch PortChime at Windows sign-in. Minimize keeps it running; closing or Exit stops it. Notifications contain only aliases and may be suppressed by Windows. Names are local. Reports omit device identifiers. Windows problem codes are shown in the device list when available. Power-only USB connections may not be detected. Session data stays in memory.","Cambiar el monitoreo automático inicia o detiene el monitor al guardar y define el comportamiento de la próxima apertura. No inicia con Windows. Minimizar mantiene el monitor; cerrar o Salir lo termina. Las notificaciones solo muestran alias y Windows puede silenciarlas. Los nombres son locales. Los informes omiten identificadores. Los códigos de problema de Windows aparecen en la lista cuando están disponibles. Puede no detectarse un USB de solo carga. La sesión queda en memoria.") };
                     var save=ButtonFor(T("Save settings","Guardar configuración")); save.Click+=delegate {
                         bool changedAuto=preferences.AutoMonitor!=auto.Checked;
@@ -965,13 +990,13 @@ namespace PortChime
                            MessageBox.Show(dialog,T("Start a new session? Current events will be cleared. Save a report first if needed.","¿Iniciar una sesión nueva? Se borrarán los eventos actuales. Guardá antes un informe si lo necesitás."),"PortChime",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
                         applyAuto=changedAuto;
                         preferences.AutoMonitor=auto.Checked; preferences.Tray=tray.Checked; preferences.Notify=notify.Checked;
-                        preferences.Private=p.Checked; preferences.Sound=a.Checked; preferences.Spanish=lang.Checked;
-                        privacy.Checked=p.Checked; sound.Checked=a.Checked; spanish=lang.Checked; ApplyLanguage();
+                        preferences.Private=p.Checked; preferences.Sound=a.Checked;
+                        ApplyLanguage();
                         if(!preferences.Save()) MessageBox.Show(dialog,T("Settings apply now, but could not be saved to disk.","Los ajustes se aplicaron, pero no pudieron guardarse en disco."),"PortChime");
                         dialog.Close();
                     };
                     var cancel=ButtonFor(T("Cancel","Cancelar")); cancel.Click+=delegate { dialog.Close(); };
-                    foreach(Control control in new Control[]{auto,tray,notify,p,a,lang,test,reset,help,save,cancel}) flow.Controls.Add(control);
+                    foreach(Control control in new Control[]{auto,tray,notify,p,a,test,reset,help,save,cancel}) flow.Controls.Add(control);
                     dialog.Controls.Add(flow); dialog.ShowDialog(this);
                 }
             } finally { settingsOpen=false; }
@@ -1074,7 +1099,11 @@ namespace PortChime
             {
                 if (!IsDisposed && !Disposing &&
                     monitoring && generation == session)
-                    { scanFailed=true; hadScanGap=true; UpdateStatus(); UpdateStats(devices.Items.Count); }
+                    {
+                        // A failed initial scan is visible, but is not a gap in an established observation period.
+                        if(previous!=null && sessionClock.IsRunning) hadScanGap=true;
+                        scanFailed=true; UpdateStatus(); UpdateStats(devices.Items.Count);
+                    }
             }
             finally
             {
